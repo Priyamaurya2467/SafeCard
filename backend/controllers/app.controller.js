@@ -28,6 +28,7 @@ export async function dashboard(req, res) {
 
     } catch (error) {
         console.error('Dashboard Error:', error);
+
         return res.status(500).json({
             error: 'Unable to load dashboard'
         });
@@ -38,14 +39,15 @@ export async function dashboard(req, res) {
 // ================= GET PROFILE =================
 export async function profile(req, res) {
     try {
-        const profile = medicalProfiles.find(
+        const medicalProfile = medicalProfiles.find(
             p => String(p.user_id) === String(req.user.id)
         );
 
-        return res.json(profile || null);
+        return res.json(medicalProfile || null);
 
     } catch (error) {
         console.error('Profile Error:', error);
+
         return res.status(500).json({
             error: 'Unable to fetch profile'
         });
@@ -56,14 +58,15 @@ export async function profile(req, res) {
 // ================= SAVE / UPDATE PROFILE =================
 export async function save(req, res) {
     try {
-        const b = req.body;
+        const b = req.body || {};
 
-        let profile = medicalProfiles.find(
+        let medicalProfile = medicalProfiles.find(
             p => String(p.user_id) === String(req.user.id)
         );
 
-        if (!profile) {
-            profile = {
+        // Create profile if it does not exist
+        if (!medicalProfile) {
+            medicalProfile = {
                 id: randomUUID(),
                 user_id: req.user.id,
                 public_id: randomUUID(),
@@ -71,30 +74,56 @@ export async function save(req, res) {
                 created_at: new Date().toISOString()
             };
 
-            medicalProfiles.push(profile);
+            medicalProfiles.push(medicalProfile);
+        }
+
+        // Ensure QR identity exists
+        if (!medicalProfile.public_id) {
+            medicalProfile.public_id = randomUUID();
+        }
+
+        // Ensure public access has a default value
+        if (typeof medicalProfile.public_enabled !== 'boolean') {
+            medicalProfile.public_enabled = true;
         }
 
         // Update medical details
-        profile.date_of_birth = b.date_of_birth || null;
-        profile.blood_group = b.blood_group || null;
-        profile.allergies = b.allergies || '';
-        profile.conditions = b.conditions || '';
-        profile.medications = b.medications || '';
-        profile.additional_notes = b.additional_notes || '';
+        medicalProfile.date_of_birth =
+            b.date_of_birth || null;
+
+        medicalProfile.blood_group =
+            b.blood_group || null;
+
+        medicalProfile.allergies =
+            b.allergies || '';
+
+        medicalProfile.conditions =
+            b.conditions || '';
+
+        medicalProfile.medications =
+            b.medications || '';
+
+        medicalProfile.additional_notes =
+            b.additional_notes || '';
 
         // Emergency contact
-        profile.contact_name = b.contact_name || '';
-        profile.contact_phone = b.contact_phone || '';
+        medicalProfile.contact_name =
+            b.contact_name || '';
 
-        profile.updated_at = new Date().toISOString();
+        medicalProfile.contact_phone =
+            b.contact_phone || '';
+
+        medicalProfile.updated_at =
+            new Date().toISOString();
 
         return res.json({
             message: 'Profile saved successfully',
-            profile
+            profile: medicalProfile
         });
 
     } catch (error) {
         console.error('Save Profile Error:', error);
+
         return res.status(500).json({
             error: 'Unable to save profile'
         });
@@ -105,24 +134,33 @@ export async function save(req, res) {
 // ================= REVOKE / ENABLE QR =================
 export async function revoke(req, res) {
     try {
-        const profile = medicalProfiles.find(
+        const medicalProfile = medicalProfiles.find(
             p => String(p.user_id) === String(req.user.id)
         );
 
-        if (!profile) {
+        if (!medicalProfile) {
             return res.status(404).json({
-                error: 'Save profile first'
+                error: 'Save your medical profile first'
             });
         }
 
-        profile.public_enabled = !profile.public_enabled;
+        // Toggle public QR access
+        medicalProfile.public_enabled =
+            !medicalProfile.public_enabled;
+
+        medicalProfile.updated_at =
+            new Date().toISOString();
 
         return res.json({
-            public_enabled: profile.public_enabled
+            public_enabled: medicalProfile.public_enabled,
+            message: medicalProfile.public_enabled
+                ? 'Public QR access enabled'
+                : 'Public QR access revoked'
         });
 
     } catch (error) {
         console.error('QR Revoke Error:', error);
+
         return res.status(500).json({
             error: 'Unable to update QR access'
         });
@@ -133,42 +171,62 @@ export async function revoke(req, res) {
 // ================= PUBLIC QR PROFILE =================
 export async function publicProfile(req, res) {
     try {
-        const profile = medicalProfiles.find(
+        const id = String(req.params.id || '').trim();
+
+        if (!id) {
+            return res.status(400).json({
+                error: 'SafeCard ID is required'
+            });
+        }
+
+        console.log('Public QR lookup:', id);
+
+        // Find profile using the QR public_id
+        const medicalProfile = medicalProfiles.find(
             p =>
-                p.public_id === req.params.id &&
+                String(p.public_id) === id &&
                 p.public_enabled === true
         );
 
-        if (!profile) {
+        if (!medicalProfile) {
+            console.log('Public profile not found or disabled');
+
             return res.status(404).json({
                 error: 'Public profile unavailable or revoked'
             });
         }
 
+        // Find account linked to the medical profile
         const user = users.find(
-            u => String(u.id) === String(profile.user_id)
+            u =>
+                String(u.id) === String(medicalProfile.user_id)
         );
 
-        if (!user || !user.active) {
+        // Only reject explicitly inactive users
+        if (!user || user.active === false) {
+            console.log('User missing or inactive');
+
             return res.status(404).json({
                 error: 'Public profile unavailable or revoked'
             });
         }
 
+        // Return only emergency information
         return res.json({
-            name: user.name,
-            date_of_birth: profile.date_of_birth,
-            blood_group: profile.blood_group,
-            allergies: profile.allergies,
-            conditions: profile.conditions,
-            medications: profile.medications,
-            additional_notes: profile.additional_notes,
-            contact_name: profile.contact_name,
-            contact_phone: profile.contact_phone
+            name: user.name || '',
+            date_of_birth: medicalProfile.date_of_birth || null,
+            blood_group: medicalProfile.blood_group || '',
+            allergies: medicalProfile.allergies || '',
+            conditions: medicalProfile.conditions || '',
+            medications: medicalProfile.medications || '',
+            additional_notes: medicalProfile.additional_notes || '',
+            contact_name: medicalProfile.contact_name || '',
+            contact_phone: medicalProfile.contact_phone || ''
         });
 
     } catch (error) {
         console.error('Public Profile Error:', error);
+
         return res.status(500).json({
             error: 'Unable to fetch public profile'
         });
@@ -198,6 +256,7 @@ export async function remove(req, res) {
 
     } catch (error) {
         console.error('Delete Profile Error:', error);
+
         return res.status(500).json({
             error: 'Unable to delete profile'
         });
