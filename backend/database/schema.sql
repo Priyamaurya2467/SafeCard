@@ -1,0 +1,4 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY,name VARCHAR(120) NOT NULL,email VARCHAR(255) UNIQUE NOT NULL,password_hash TEXT NOT NULL,role VARCHAR(20) DEFAULT 'user' CHECK(role IN('user','admin')),active BOOLEAN DEFAULT true,created_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE IF NOT EXISTS medical_profiles(id SERIAL PRIMARY KEY,user_id INT UNIQUE REFERENCES users(id) ON DELETE CASCADE,date_of_birth DATE,blood_group VARCHAR(5),allergies TEXT,conditions TEXT,medications TEXT,additional_notes TEXT,public_id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),public_enabled BOOLEAN DEFAULT true,updated_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE IF NOT EXISTS emergency_contacts(id SERIAL PRIMARY KEY,profile_id INT UNIQUE REFERENCES medical_profiles(id) ON DELETE CASCADE,name VARCHAR(120),phone VARCHAR(30));CREATE INDEX IF NOT EXISTS public_profile_idx ON medical_profiles(public_id) WHERE public_enabled=true;
