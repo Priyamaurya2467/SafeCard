@@ -26,8 +26,14 @@ app.use(
 );
 
 // Middleware
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://safecard-frontend.onrender.com'
+];
+
 app.use(cors({
-    origin: process.env.CLIENT_URL || true
+  origin: allowedOrigins,
+  credentials: true
 }));
 
 app.use(express.json());
